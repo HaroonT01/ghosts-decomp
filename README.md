@@ -29,6 +29,10 @@ Compilers: Store build VS2019 (x64, LTCG); servers and Steam exes VS2012 (x64).
 
 ## One enhanced game path
 
+**The enhanced game requires AVX2** and OS support for XMM and YMM register state.
+Both Direct3D and Vulkan check once during DLL startup. Unsupported systems exit
+with `0xE0010003`. The faithful build and offline diagnostic retain their existing CPU requirements.
+
 The pinned Store multiplayer target has **one enhanced game build**, combining all
 enhancements, offline Xbox/GDK/Demonware detachment guards and local/direct-play
 transport in `build/iw6mp64_MSStore_ship/enhanced/recon.dll`:

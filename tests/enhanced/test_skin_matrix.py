@@ -3,6 +3,7 @@
 The matrix product takes 12 multiplications instead of 36, and leaves alone the registers its callers go on using; the
 two skinning functions take less than half of the original's. (Multiplications, not instructions: this test runs the SSE fallback.
 The native suite checks the AVX2 path separately.)"""
+from functools import lru_cache
 import random
 
 from unicorn import UC_HOOK_CODE
@@ -78,7 +79,15 @@ def _skin(env, address, case, ret):
     return (calls, value), count[0]
 
 
+@lru_cache(maxsize=1)
+def _diagnostic(env_type):
+    # The game requires AVX2. Only the isolated diagnostic DLL retains the
+    # selectable SSE implementation needed for these two Unicorn comparisons.
+    return env_type("offline")
+
+
 def _compare(env, symbol, make, ret, cases, seed):
+    env = _diagnostic(type(env))
     r = random.Random(seed)
     totals, handed_on = [0, 0], 0
     for _ in range(cases):

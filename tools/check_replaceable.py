@@ -38,7 +38,9 @@ def main():
                 continue
             path = ROOT / (source if source.startswith("enhanced/") else f"src/{source}")
             plain = Path(temp) / "plain.obj"
-            include = [f"-I{ROOT / 'enhanced' / 'include'}", "-DIW6_VULKAN"] if source.startswith("enhanced/") else []
+            include = []
+            if source.startswith("enhanced/"):
+                include = [f"-I{ROOT / 'enhanced' / 'include'}", *build_recon.enhanced_defines(direct=True, vulkan=True)]
             subprocess.run([str(c) for c in ("clang++", "-std=c++17", *include, *build_recon.CFLAGS, "-c", path, "-o", plain)],
                            check=True)
             p = trap_calls.Object(plain)

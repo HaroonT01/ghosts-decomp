@@ -57,4 +57,7 @@ if ($NetworkKey) { $arguments += '+direct_key ' + $NetworkKey + ' ' }
 if ($PSCmdlet.ParameterSetName -eq 'Host') { $arguments += '+direct_host ' + $endpoint + ' ' + $Map + ' ' + $GameType }
 elseif ($PSCmdlet.ParameterSetName -eq 'Connect') { $arguments += '+connect ' + $endpoint }
 # The -Menu parameter set adds no network command.
-Start-Process -FilePath (Join-Path $PSScriptRoot 'iw6mp64_enhanced.exe') -WorkingDirectory $game -ArgumentList $arguments -Wait
+$process = Start-Process -FilePath (Join-Path $PSScriptRoot 'iw6mp64_enhanced.exe') -WorkingDirectory $game -ArgumentList $arguments -Wait -PassThru
+if ($process.ExitCode -eq 0xE0010003) {
+    throw 'Ghosts Enhanced requires an AVX2 CPU and operating system support for XMM and YMM state.'
+}

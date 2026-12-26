@@ -48,6 +48,8 @@ jobs:
           IW6_ORIGINALS=.work/originals python3 tools/build_recon.py --build iw6mp64_MSStore_ship
           IW6_ORIGINALS=.work/originals python3 tools/build_recon.py --build iw6mp64_MSStore_ship --enhanced
           IW6_ORIGINALS=.work/originals python3 tools/build_recon.py --build iw6mp64_MSStore_ship --enhanced --vulkan
+          # Unicorn runs the two SSE skinning comparisons on the diagnostic DLL.
+          IW6_ORIGINALS=.work/originals python3 tools/build_recon.py --build iw6mp64_MSStore_ship --offline
           python3 tools/renderer/stray_calls.py
           python3 tools/check_replaceable.py
           IW6_ORIGINALS=.work/originals python3 tests/vulkan/window_procedure.py
@@ -70,7 +72,6 @@ jobs:
       - name: Experimental offline integration
         if: steps.recon.outputs.any == '1'
         run: |
-          IW6_ORIGINALS=.work/originals python3 tools/build_recon.py --build iw6mp64_MSStore_ship --offline
           IW6_ORIGINALS=.work/originals python3 tests/offline/run.py
       - name: Direct UDP and original connect integration
         if: steps.recon.outputs.any == '1'

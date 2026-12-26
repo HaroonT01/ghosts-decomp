@@ -310,6 +310,8 @@ def transform(original, dll_bytes, mode='direct'):
         raise ValueError('DLL build does not match requested offline/direct mode')
     if mode == 'direct' and 'Iw6DirectWireVersion' not in exports:
         raise ValueError('direct DLL lacks the custom wire-protocol boundary')
+    if mode == 'direct' and 'Iw6CheckAVX2' not in exports:
+        raise ValueError('rebuild the enhanced DLL with the AVX2 startup check')
     if exports['Iw6OfflineDllMain'] != dll.OPTIONAL_HEADER.ImageBase + dll.OPTIONAL_HEADER.AddressOfEntryPoint:
         raise ValueError('DLL entry must be the offline attach guard')
     if any(d.VirtualAddress for d in [pe.OPTIONAL_HEADER.DATA_DIRECTORY[13]]):

@@ -1,4 +1,17 @@
-// This entry point is linked only by --offline. Refuse an unprepared host image.
+// Both Store game renderers and the isolated offline diagnostic use this entry point.
+#ifdef IW6_REQUIRE_AVX2
+#include "simd/cpu.h"
+
+extern "C" __declspec(dllimport) void OutputDebugStringA(const char *);
+
+// P0147. Keep the probe itself baseline x64. The package checks this export,
+// and the emulator can substitute the result without executing XGETBV.
+extern "C" __declspec(noinline) int Iw6CheckAVX2()
+{
+    return IW6_ProbeAVX2();
+}
+#endif
+
 extern "C" __declspec(dllimport) void *GetModuleHandleW(const wchar_t *);
 extern "C" __declspec(dllimport) void *GetCurrentProcess();
 extern "C" __declspec(dllimport) int TerminateProcess(void *, unsigned int);
@@ -34,5 +47,13 @@ extern "C" int Iw6OfflineDllMain(void *module, unsigned int reason, void *)
         }
     }
     if (!valid) { TerminateProcess(GetCurrentProcess(), 0xE0010001); return 0; }
+#ifdef IW6_REQUIRE_AVX2
+    if (!Iw6CheckAVX2())
+    {
+        OutputDebugStringA("IW6:AVX2_REQUIRED");
+        TerminateProcess(GetCurrentProcess(), 0xE0010003);
+        return 0;
+    }
+#endif
     return 1;
 }

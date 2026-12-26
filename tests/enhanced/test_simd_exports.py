@@ -15,6 +15,8 @@ def test_simd_exports(env):
         paths.append(vk)
     for path in paths:
         exports = env.dll.exports if path == env.dll_path else Image(path).exports
+        assert "Iw6CheckAVX2" in exports, path
+        assert "iw6Avx2State" not in path.with_name("recon.map").read_text(), path
         with path.with_name("recon.symbols.tsv").open() as f:
             # Enhanced objects come first. A faithful-only export isn't enough.
             sources = {}

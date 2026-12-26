@@ -184,6 +184,12 @@ SIMD_UNITS = {
 }
 
 
+def enhanced_defines(direct, vulkan):
+    # Leave startup and general code baseline x64. Only target-attributed
+    # kernels use AVX2, with the CPU/OS check confined to process attach.
+    return (["-DIW6_REQUIRE_AVX2"] if direct else []) + (["-DIW6_VULKAN"] if vulkan else [])
+
+
 def compile_replaceable(src, obj, flags):
     """Compiles <src> optimised, with every function another object can see left replaceable.
 
@@ -267,7 +273,7 @@ def main():
                 continue
             obj = BUILD / "obj" / "enhanced" / rel.with_suffix(".obj")
             obj.parent.mkdir(parents=True, exist_ok=True)
-            flags = [f"-I{ROOT / 'enhanced' / 'include'}", *CFLAGS, *(["-DIW6_VULKAN"] if vulkan else []), *unwind]
+            flags = [f"-I{ROOT / 'enhanced' / 'include'}", *CFLAGS, *enhanced_defines(direct, vulkan), *unwind]
             if (optimize or rel.as_posix() in SIMD_UNITS) and rel.parts[0] != "gfx_vk":  # gfx_vk/ replaces functions of the rest of enhanced/ too
                 compile_replaceable(src, obj, flags)
             else:

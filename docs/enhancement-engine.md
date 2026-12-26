@@ -64,15 +64,15 @@ after the call. Whatever replaces it must leave them alone, and `tests/enhanced/
 product alone gained 3 to 4 ns of about 24 a bone in a native benchmark. The two whole functions were not timed.
 
 P0123 keeps the standalone matrix product unchanged. For adjacent active bones the low and high halves of
-each YMM register compute separate matrices. The SSE path handles isolated bones, odd tails and machines
-without OS support for YMM state or AVX2. Both paths use the same Axis4ToQuat and dual quaternion calculation.
+each YMM register compute separate matrices. SSE handles isolated bones and odd tails. Both paths
+use the same Axis4ToQuat and dual quaternion calculation.
 The compiler may select AVX instructions for the floating-point operations within the AVX2 target.
 
 P0124 converts eight consecutive active bones within a mask word together. Each lane selects the first
 passing Axis4ToQuat candidate in the original order. Normalization uses square root and division with
 contraction disabled. Pairs and single bones handle shorter runs and word boundaries. Only enhanced units
-listed in SIMD_UNITS receive optimization by default in the Direct3D build. The feature probe checks CPU
-and operating system support before calling AVX2 code.
+listed in SIMD_UNITS receive optimization by default in the Direct3D build. P0147 checks CPU and OS support
+once during process attach.
 
 Run `python3 tests/enhanced/skin_native.py` on x86-64 Linux with GCC (exit 77 if unsupported). It compares
 SSE, pairs and batches against an independent SSE walk for 4,000 inputs in each of three modes, then reports median ns per
@@ -88,7 +88,7 @@ nonzero activity byte at every mask position and checks both renderers around th
 Performance depends on list reuse, distribution and writer cost. The real writer is still external.
 
 P0126 speeds up the preparation of **already visible static instances** in both renderers. Unlit and ambient
-draws use AVX2 from four instances since P0146. Shorter runs, nonstandard XYZ masks and unsupported CPUs
+draws use AVX2 from four instances since P0146. Shorter runs and nonstandard XYZ masks
 keep SSE. The two 256-bit stores write the same four columns in order. Lit draws keep the individual lighting
 calls and reflection-probe boundaries. Each draw fits in the mapped buffers (128 matrices and 128 lighting rows).
 
@@ -100,8 +100,8 @@ P0127 covers general 4-by-4 matrix arithmetic, including the view-projection tra
 It leaves the brush trace path unchanged. Both inputs are read before stores so overlapping matrices work.
 
 Run `python3 tests/test_simd_native.py -v` for native comparisons on Linux x86-64. The standalone drivers
-also time their loops. The enhanced emulator checks skinning with the CPU cache set for SSE because Unicorn
-cannot execute the wide path. The native tests check dispatch against the compiler's CPU feature detection.
+also time their loops. Unicorn checks the two SSE skinning commands with the offline diagnostic DLL
+because it cannot execute the wide path. The native tests check dispatch against the compiler's CPU feature detection.
 
 P0128 also groups eight active bones from the same mask word when their slots are separated.
 Only selected inputs are gathered and only the corresponding outputs are written. Short tails keep
@@ -254,6 +254,21 @@ sixteen. The native suite checks 21,504 streams and 20 failed-map retries per re
 Microsoft ABI, median speedups for four to seven instances across three index patterns ranged from
 1.19× to 1.33× unlit and 1.07× to 1.30× ambient across GCC 14, Clang 19 and two output alignments.
 These timings cover filling buffers for already-visible instances. They exclude culling and GPU time.
+
+P0147 makes AVX2 a requirement of both enhanced Store game renderers. The baseline x64 DLL entry point
+checks CPUID, XSAVE, OSXSAVE, AVX and XCR0 before accepting AVX2. A failed probe exits with
+`0xE0010003`. Thread notifications do not repeat the probe. The game compiles `IW6_HasAVX2()` to
+true via `IW6_REQUIRE_AVX2` without globally enabling AVX instructions. Workload checks for counts,
+masks, dependencies and tails still choose the appropriate arithmetic.
+
+A paired Linux Clang 19 test of unlit and ambient fills on an EPYC 9V74 used the Microsoft ABI,
+three index patterns, two output alignments and both link orders. Removing the cached feature test
+saved a median 1.28 ns per four-instance fill and 1.96 ns per 128-instance fill across 24 comparisons
+per size. These are CPU microbenchmarks. No frame-rate change was measured.
+
+The offline diagnostic and native comparisons retain selectable CPU paths. Build `--offline` for
+the Store target before running the enhanced Unicorn suite. The package tests check both game DLLs
+for the startup export and absence of the cache. Native instance tests also compile both game profiles.
 
 The item-list experiment in `tests/enhanced/item_filter_native.py` compares predicted pickup candidates
 on fixed and rotating snapshots. The results varied by item density, so it stays outside the game build.

@@ -1,7 +1,6 @@
 #pragma once
 
-// Freestanding DLL: no CRT feature initializer. Concurrent first calls may
-// repeat the probe. No other data depends on the cache becoming visible.
+// Baseline x64 only. The Store game probes before allowing process attach.
 static inline bool IW6_ProbeAVX2()
 {
 	unsigned a, b, c, d;
@@ -15,6 +14,12 @@ static inline bool IW6_ProbeAVX2()
 	return (b & 32) != 0;
 }
 
+#ifdef IW6_REQUIRE_AVX2
+// The game DLL has already validated CPU and OS support at startup.
+static constexpr bool IW6_HasAVX2() { return true; }
+#else
+// Offline diagnostics and native differential tests retain both paths.
+// Concurrent first calls may repeat the probe. No other data depends on it.
 inline int iw6Avx2State = 0;
 
 static inline bool IW6_HasAVX2()
@@ -27,6 +32,8 @@ static inline bool IW6_HasAVX2()
 	}
 	return value > 0;
 }
+
+#endif
 
 // The freestanding baseline cannot assume POPCNT or link a compiler runtime
 // population-count helper. Sum the four byte counts with unsigned arithmetic.

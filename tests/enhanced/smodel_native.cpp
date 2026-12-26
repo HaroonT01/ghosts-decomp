@@ -253,6 +253,10 @@ static void benchmark(unsigned count, unsigned locality)
 
 int main()
 {
+#ifdef IW6_REQUIRE_AVX2
+	static_assert(IW6_HasAVX2(), "shipping dispatch must be a compile-time constant");
+	if (!IW6_ProbeAVX2()) return 77;
+#endif
 	std::mt19937 rand(126);
 	GfxCmdBufPrimState state = {};
 #ifdef IW6_VULKAN

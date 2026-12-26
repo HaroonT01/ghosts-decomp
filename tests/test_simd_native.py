@@ -74,6 +74,13 @@ class NativeSIMD(unittest.TestCase):
     def test_instances(self):
         self.check_instances()
 
+    def test_instances_game(self):
+        self.check_instances("-DIW6_REQUIRE_AVX2")
+
+    def test_instances_game_vulkan(self):
+        self.check_instances("-DIW6_REQUIRE_AVX2", "-DIW6_VULKAN", "-ffunction-sections",
+                             "-fdata-sections", "-Wl,--gc-sections")
+
     def test_instances_vulkan(self):
         self.check_instances("-DIW6_VULKAN", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections")
 

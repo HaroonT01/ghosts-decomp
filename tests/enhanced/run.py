@@ -6,6 +6,7 @@ the enhanced function must do and checks it. The Store exe and build/<build>/enh
 together as in tests/differential, so enhanced code still runs on the original's data and engine.
 
     python3 tools/build_recon.py --build iw6mp64_MSStore_ship --enhanced
+    python3 tools/build_recon.py --build iw6mp64_MSStore_ship --offline  # SSE skinning in Unicorn
     python3 tests/enhanced/run.py [-k part of file.test name]
 
 Each tests/enhanced/test_*.py defines functions test_<name>(env); env.call(symbol, args, ...) runs an export of

@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT/'tools/offline'), str(ROOT/'tests/differential')]
 import package
 from harness import Image, Machine, original_exe, SCRATCH
-from unicorn.x86_const import UC_X86_REG_RAX, UC_X86_REG_RCX
+from unicorn.x86_const import UC_X86_REG_RAX, UC_X86_REG_RCX, UC_X86_REG_RDX
 
 CMDLINE = SCRATCH + 0x4000
 
@@ -40,6 +40,23 @@ def main():
                     lambda mu: mu.reg_write(UC_X86_REG_RAX, CMDLINE))
         m.on_import('kernel32.dll!OutputDebugStringA',
                     lambda mu: milestone.append(m.read_cstr(mu.reg_read(UC_X86_REG_RCX))))
+
+        # Only process attach probes the CPU. Unicorn cannot execute the wide
+        # kernels, so exercise both outcomes at the real DLL entry point.
+        exits, probes = [], []
+        m.on_import('kernel32.dll!GetModuleHandleW', lambda mu: mu.reg_write(UC_X86_REG_RAX, exe.base))
+        m.on_import('kernel32.dll!GetCurrentProcess', lambda mu: mu.reg_write(UC_X86_REG_RAX, 0xFFFFFFFFFFFFFFFF))
+        m.on_import('kernel32.dll!TerminateProcess', lambda mu: exits.append(mu.reg_read(UC_X86_REG_RDX)))
+        entry = dll.base + dll.pe.OPTIONAL_HEADER.AddressOfEntryPoint
+        for reason, available in ((0, 0), (2, 0), (3, 0), (1, 1), (1, 0)):
+            def probe(mu):
+                probes.append(reason)
+                return available
+            result = m.call(entry, [dll.base, reason, 0], fakes={dll.exports['Iw6CheckAVX2']: probe})
+            assert result[0] == int(reason != 1 or available), (reason, available, result[0])
+        assert probes == [1, 1] and exits == [0xE0010003], (probes, exits)
+        assert milestone == [b'IW6:AVX2_REQUIRED'], milestone
+        milestone.clear()
 
         def run(command, expected):
             if command is None:

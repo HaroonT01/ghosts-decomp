@@ -16,9 +16,11 @@ $taskRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('iw6-launcher-' + [guid
 $oldLocalAppData = $env:LOCALAPPDATA
 $oldStartProcess = Get-Item Function:\Start-Process -ErrorAction SilentlyContinue
 $global:Iw6TestLaunches = [System.Collections.Generic.List[object]]::new()
+$global:Iw6TestExit = 0
 function global:Start-Process {
-    param([string]$FilePath,[string]$WorkingDirectory,[string]$ArgumentList,[switch]$Wait)
+    param([string]$FilePath,[string]$WorkingDirectory,[string]$ArgumentList,[switch]$Wait,[switch]$PassThru)
     $global:Iw6TestLaunches.Add(@{ file=$FilePath; working=$WorkingDirectory; arguments=$ArgumentList; wait=$Wait.IsPresent })
+    if ($PassThru) { return [pscustomobject]@{ ExitCode = $global:Iw6TestExit } }
 }
 try {
     $bundle = Join-Path $taskRoot 'bundle'
@@ -72,15 +74,21 @@ try {
     $refused = $false
     try { & $launcher -GameDirectory $game -Connect '127.0.0.1:27016;quit' -Profile 'one' } catch { $refused = $true }
     if (!$refused -or $global:Iw6TestLaunches.Count -ne 5) { throw 'Invalid endpoint was launched.' }
+    $global:Iw6TestExit = 0xE0010003
+    $refused = $false
+    try { & $launcher -GameDirectory $game -Menu -Profile 'one' }
+    catch { $refused = $_.Exception.Message -like '*requires an AVX2 CPU*' }
+    if (!$refused -or $global:Iw6TestLaunches.Count -ne 6) { throw 'Missing AVX2 startup diagnostic.' }
+    $global:Iw6TestExit = 0
     [System.IO.File]::WriteAllText((Join-Path $bundle 'recon.dll'),'tampered')
     $refused = $false
     try { & $launcher -GameDirectory $game -Connect '127.0.0.1:27016' -Profile 'one' } catch { $refused = $true }
-    if (!$refused -or $global:Iw6TestLaunches.Count -ne 5) { throw 'Tampered package was launched.' }
+    if (!$refused -or $global:Iw6TestLaunches.Count -ne 6) { throw 'Tampered package was launched.' }
     Write-Output 'PASS: Windows launcher profile persistence, menu-only, keyed direct-connect, host/connect arguments and refusal paths; game process was not executed'
 } finally {
     $env:LOCALAPPDATA = $oldLocalAppData
     Remove-Item Function:\Start-Process -ErrorAction SilentlyContinue
     if ($oldStartProcess) { Set-Item Function:\global:Start-Process $oldStartProcess.ScriptBlock }
-    Remove-Variable Iw6TestLaunches -Scope Global -ErrorAction SilentlyContinue
+    Remove-Variable Iw6TestExit,Iw6TestLaunches -Scope Global -ErrorAction SilentlyContinue
     if (Test-Path -LiteralPath $taskRoot) { Remove-Item -LiteralPath $taskRoot -Recurse -Force }
 }
