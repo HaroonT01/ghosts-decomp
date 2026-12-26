@@ -5,6 +5,9 @@
 #include <cstring>
 #include <random>
 #include <vector>
+#ifdef __linux__
+#include "guard_pages.h"
+#endif
 #define __declspec(x)
 #include "../../enhanced/gfx_d3d/r_subdiv.cpp"
 #undef __declspec
@@ -39,7 +42,9 @@ __attribute__((noinline))
 static bool check(bool wide)
 {
 	std::mt19937 rng(133);
+#ifndef IW6_REQUIRE_AVX2
 	__atomic_store_n(&iw6Avx2State, wide ? 1 : -1, __ATOMIC_RELAXED);
+#endif
 	for (unsigned pass = 0; pass < 6000; ++pass)
 	{
 		const unsigned n = pass < 1025 ? pass : rng()%8193;
@@ -81,6 +86,29 @@ static bool check(bool wide)
 	return true;
 }
 
+#ifdef __linux__
+// Guard the final load and the final overlapping store for every residue.
+// Include each low ten-bit pattern and unrelated high bits.
+static bool guardFlags()
+{
+	Guard<unsigned> buffer(8192);
+	for (unsigned n = 16; n <= 8192; ++n)
+	{
+		auto *flags = buffer.poison(n);
+		std::vector<unsigned> expected(n);
+		for (unsigned i = 0; i < n; ++i)
+		{
+			const unsigned value = (i + n) & 1023;
+			flags[i] = value | 0xfffffc00u;
+			expected[i] = value | ((value & 256) ? 0x110000 : 0) | ((value & 512) ? 0x440000 : 0);
+		}
+		R_ConvertPatchFlags(flags, n);
+		if (!buffer.matches(expected.data(), n)) return false;
+	}
+	return true;
+}
+#endif
+
 static double measure(XSurface *s, bool enhanced)
 {
 	const int reps = 1048576/s->subdiv->levels->regularPatchCount;
@@ -96,15 +124,25 @@ static double measure(XSurface *s, bool enhanced)
 
 int main()
 {
-	const bool wide = IW6_HasAVX2();
+	const bool wide = IW6_ProbeAVX2();
+#ifdef IW6_REQUIRE_AVX2
+	if (!wide) return 77;
+	if (!check(true)) return 1;
+	std::puts("6000 game subdivision uploads matched");
+#else
 	if (!check(false) || (wide && !check(true))) return 1;
 	std::printf("%u subdivision uploads matched\n", wide ? 12000 : 6000);
+#endif
+#ifdef __linux__
+	if (wide && !guardFlags()) return 2;
+	if (wide) std::puts("8177 guarded patch lengths matched");
+#endif
 #ifdef IW6_VERIFY_ONLY
 	return 0;
 #endif
 	if (!wide) return 77;
 	std::mt19937 rng(313);
-	for (unsigned n : {8,16,32,64,128,256,512,1024,4096,8192})
+	for (unsigned n : {8,15,16,17,23,24,31,32,33,39,40,63,64,95,127,128,256,512,1023,1024,4096,8192})
 	{
 		std::vector<unsigned> flags(n);
 		for (auto &v : flags) v = rng();

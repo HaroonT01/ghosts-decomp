@@ -230,6 +230,7 @@ static bool guardedScans(bool avx2)
 	std::vector<unsigned> sizes{0,1,2,7,8,15,16,22,23,24,25,30,31,32,33,63,64,65,255,256,511,512,7167,7168,7169};
 	for (unsigned cut : {3072,6144})
 		for (unsigned n = cut-2; n <= cut+34; ++n) sizes.push_back(n);
+	unsigned scans = 0;
 	for (bool atEnd : {false,true})
 	for (unsigned n : sizes)
 	{
@@ -238,7 +239,7 @@ static bool guardedScans(bool avx2)
 		if (!input.protect(PROT_READ | PROT_WRITE)) return false;
 		auto *records = (GfxModelLightingUpdate *)(input.region+input.page+(atEnd ? input.bytes-bytes : 0));
 		base = records;
-		for (unsigned pattern = 0; pattern < 36; ++pattern)
+		for (unsigned pattern = 0; pattern < 40; ++pattern)
 		{
 			if (!input.protect(PROT_READ | PROT_WRITE)) return false;
 			int lo = 2048, hi = -1;
@@ -254,7 +255,11 @@ static bool guardedScans(bool avx2)
 				else if (pattern == 32) active = false;
 				else if (pattern == 33) active = true;
 				else if (pattern == 34) active = i&1;
-				else active = i+1 == n;
+				else if (pattern == 35) active = i+1 == n;
+				else if (pattern == 36) active = i >= 32;
+				else if (pattern == 37) active = i >= 32 && (i & 1);
+				else if (pattern == 38) active = i < 32 ? i < 2 : i % 32 < 8;
+				else active = i < 32 ? i < 2 : i % 32 < 9;
 				r.kind = active ? 1+rng()%255 : 0;
 				r.rest[0] = 0xff;
 				if (r.kind)
@@ -272,7 +277,12 @@ static bool guardedScans(bool avx2)
 			{
 				if (path > 0 && !avx2) continue;
 				if (path == 2 && n > 65) continue;
+#ifdef IW6_REQUIRE_AVX2
+				if (path < 0) continue;
+#else
 				__atomic_store_n(&iw6Avx2State,path > 0 ? 1 : -1,__ATOMIC_RELAXED);
+#endif
+				++scans;
 				int a = 2048, b = -1;
 				trace.clear();
 #ifdef IW6_CHECK_PREFETCH
@@ -293,6 +303,7 @@ static bool guardedScans(bool avx2)
 		}
 	}
 	image = storage;
+	std::printf("%u guard-page scans matched\n", scans);
 	return true;
 }
 #endif
@@ -317,12 +328,14 @@ static void previousTail(const GfxModelLightingUpdate *u, unsigned count, unsign
 
 int main()
 {
+#ifdef IW6_REQUIRE_AVX2
+	if (!IW6_ProbeAVX2()) return 77;
+#endif
 	if (!failedUpdates()) return 4;
 	puts("20 rejected maps and retries matched");
 	const bool avx2 = IW6_HasAVX2();
 #if defined(__linux__)
 	if (!guardedScans(avx2)) return 5;
-	puts(avx2 ? "15552 guard-page scans matched" : "7128 baseline guard-page scans matched");
 #endif
 	if (!avx2) return 77;
 	sum = 0;
@@ -382,7 +395,7 @@ int main()
 #ifndef IW6_VERIFY_ONLY
 	checking = false;
 	for (unsigned n : {8,11,32,67,128,255,256,512,1027,2048,3071,3072,4096,6144,7168})
-	for (unsigned percent : {0,10,25,50,75,90,100})
+	for (unsigned percent : {0,1,2,5,10,25,50,75,90,100})
 	{
 		std::vector<GfxModelLightingUpdate> records(n * 16);
 		for (auto &r : records)

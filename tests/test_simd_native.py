@@ -44,11 +44,19 @@ class NativeSIMD(unittest.TestCase):
     def test_skeleton(self):
         self.check_program([sys.executable, "tests/enhanced/skel_native.py", "-DIW6_VERIFY_ONLY"])
 
+    def test_skeleton_game(self):
+        self.check_program([sys.executable, "tests/enhanced/skel_native.py",
+                            "-DIW6_VERIFY_ONLY", "-DIW6_REQUIRE_AVX2"])
+
     def test_skeleton_guard_pages(self):
         self.check_program([sys.executable, "tests/enhanced/skel_native.py", "--guard"])
 
     def test_lighting(self):
         self.check_program([sys.executable, "tests/enhanced/lighting_native.py", "-DIW6_VERIFY_ONLY"])
+
+    def test_lighting_game(self):
+        self.check_program([sys.executable, "tests/enhanced/lighting_native.py",
+                            "-DIW6_VERIFY_ONLY", "-DIW6_REQUIRE_AVX2", "-DIW6_CHECK_PREFETCH"])
 
     def test_lighting_prefetch(self):
         self.check_program([sys.executable, "tests/enhanced/lighting_native.py",
@@ -56,6 +64,10 @@ class NativeSIMD(unittest.TestCase):
 
     def test_subdivision(self):
         self.check_program([sys.executable, "tests/enhanced/subdiv_native.py", "-DIW6_VERIFY_ONLY"])
+
+    def test_subdivision_game(self):
+        self.check_program([sys.executable, "tests/enhanced/subdiv_native.py",
+                            "-DIW6_VERIFY_ONLY", "-DIW6_REQUIRE_AVX2"])
 
     def test_water(self):
         self.check_program([sys.executable, "tests/enhanced/water_native.py", "-DIW6_VERIFY_ONLY"])

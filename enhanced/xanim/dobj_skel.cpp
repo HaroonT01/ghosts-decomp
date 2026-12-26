@@ -248,9 +248,12 @@ __attribute__((noinline)) static void SkelWalk(const XModel *model, DSkel *skel,
 	for (int w = from; w <= (end-1)/32; ++w)
 	{
 		const int left = end-32*w;
-		unsigned ready = calc[w] & ~(control[w] | world[w] | model->noScalePartBits[w]);
 		const unsigned valid = left < 32 ? 0xffffffffu << (32-left) : 0xffffffffu;
-		ready &= valid;
+		// P0149. Skip empty words without discarding pending parents
+		// or clearing bits that belong to the next model.
+		const unsigned selected = calc[w] & valid;
+		if (!selected) continue;
+		unsigned ready = selected & ~(control[w] | world[w] | model->noScalePartBits[w]);
 		if (w == first/32) ready &= 0xffffffffu >> (first%32);
 		// Keep only starts of consecutive ordinary active bones.
 		ready &= ready << 1;

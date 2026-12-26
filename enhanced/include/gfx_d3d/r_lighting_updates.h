@@ -67,7 +67,8 @@ static inline unsigned R_LightMask32(const GfxModelLightingUpdate *u)
 	return ~(unsigned)_mm256_movemask_epi8(inactive);
 }
 
-__attribute__((target("avx2")))
+template<bool sparse = false>
+__attribute__((target("avx2"), noinline))
 static void R_WriteLightMasks(const GfxModelLightingUpdate *u, unsigned count, unsigned char *buffer,
                               unsigned pitch, int &start, int &end, unsigned mask)
 {
@@ -76,6 +77,9 @@ static void R_WriteLightMasks(const GfxModelLightingUpdate *u, unsigned count, u
 	int lo = start, hi = end;
 	for (; count >= 32; u += 32, count -= 32)
 	{
+		// Stop using the sparse path as soon as activity picks up.
+		if (sparse && IW6_CountBits(mask) > 8)
+			break;
 		const unsigned next = count >= 64 ? R_LightMask32(u + 32) : 0;
 		while (mask)
 		{
@@ -119,8 +123,11 @@ static void R_WriteLightsAVX2(const GfxModelLightingUpdate *u, unsigned count, u
 {
 	if (count < 32)
 		return R_WriteLightTail(u, count, buffer, pitch, start, end);
-	// Predictable first blocks still favor the scalar walk.
+	// P0150. Sparse lists skip inactive headers in blocks. If a later
+	// block has more than eight writers, resume the ordered scalar walk.
 	const unsigned mask = R_LightMask32(u);
+	if (IW6_CountBits(mask) <= 2)
+		return R_WriteLightMasks<true>(u, count, buffer, pitch, start, end, mask);
 	const unsigned changes = IW6_CountBits((mask ^ (mask >> 1)) & 0x7fffffffu);
 	if (changes < 13 || changes > 19)
 		return R_WriteLightTail(u, count, buffer, pitch, start, end);

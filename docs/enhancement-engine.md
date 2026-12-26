@@ -270,6 +270,28 @@ The offline diagnostic and native comparisons retain selectable CPU paths. Build
 the Store target before running the enhanced Unicorn suite. The package tests check both game DLLs
 for the startup export and absence of the cache. Native instance tests also compile both game profiles.
 
+P0148–P0150 compare the enhanced game path with 2f12cbd on Linux using Clang 19 and GCC 14
+at -O2 with FP contraction disabled. Ratios below are previous time divided by new time,
+in Clang/GCC order. These interleaved CPU measurements exclude GPU work and frame timing.
+
+- **Subdivision uploads (P0148)**. Preloading the last eight flags allows an overlapping store
+  without rereading converted data. Guard pages cover every length from 16 through 8192.
+  With mock uploads, medians across sampled lengths were 3.08×/3.54× for 16–31 flags,
+  1.10×/1.10× for 32–127 and 1.07×/1.04× for 128–8192 (33 samples per size, three runs).
+  Exactly 32 flags lost about 5%/1%. This work happens during loading.
+- **Non-root bones (P0149)**. Clip the selection to the current model before testing for an
+  empty word. Tests include a parent at 31 and children at 64–71 across a gap. At 128 bones,
+  lower-tertile timings over 29 trials gave 1.16×/1.20× for empty selections, 1.08×/1.09×
+  for one bone and 1.02×/1.00× for dense siblings. GCC measured 0.98× for the last four of 32.
+- **Model lighting (P0150)**. For lists of at least 3072 updates, at most two active headers
+  in the first 32 select the sparse scan. A block with more than eight writers switches back
+  before writing that block. A fixed sparse scan slowed dense runs after an empty first block.
+  With 3072–7168 updates, 0–5% active, rotating four or sixteen lists, median speedups were
+  1.25×/1.12× with a cheap mock writer (17 paired samples) and 1.21×/1.14× with a 16-byte
+  copy (19 pairs). Repeating one list with the cheap writer gave 1.06×/1.00×. An empty
+  first block followed by dense updates gave 1.01×/1.03× across rotation counts. Individual
+  dense cases still varied. In-game update densities and list reuse are unknown.
+
 The item-list experiment in `tests/enhanced/item_filter_native.py` compares predicted pickup candidates
 on fixed and rotating snapshots. The results varied by item density, so it stays outside the game build.
 The Store frustum test, brush trace and lighting sample writer still need verified implementations.

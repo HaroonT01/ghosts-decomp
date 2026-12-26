@@ -61,6 +61,12 @@ static void prepare(int n, int layout)
 		input.calc[i] = layout == 4 ? 0x55555555 : -1;
 	}
 	input.calc[0] &= 0x7fffffff;
+	if (layout >= 11)
+	{
+		for (int &word : input.calc) word = 0;
+		if (layout == 12) input.calc[0] = 0x40000000;
+		if (layout == 13) input.calc[(n+1)/32] = ~0u >> ((n+1)%32);
+	}
 	if (layout == 10)
 		for (int i = 5; i <= n; i += 5)
 			input.calc[i/32] &= ~(0x80000000u >> (i%32));
@@ -104,18 +110,31 @@ static bool verifyWidths()
 	return true;
 }
 
+static const char *testedPaths(bool wide)
+{
+#ifdef IW6_REQUIRE_AVX2
+	(void)wide;
+	return "AVX2";
+#else
+	return wide ? "baseline and AVX2" : "baseline";
+#endif
+}
+
 static bool verify()
 {
 	std::mt19937 rng(5561);
 	const bool wide = IW6_HasAVX2();
 	if (wide != !!__builtin_cpu_supports("avx2")) return false;
-	for (int i = 0; i < 12000; ++i)
+	for (int i = 0; i < 12512; ++i)
 	{
 		first = rng()%248;
 		int n = rng() % (257-first);
 		// Add 1,000 of each mixed layout after the original 8,000 cases.
 		const int mixed = i < 8000 ? 0 : 1 + i%4;
 		if (mixed) { first = 1 + rng()%32; n = 16 + rng()%(241-first); }
+		// Leave an empty word between a scalar parent at 31 and children at 64.
+		const bool gap = i >= 12000;
+		if (gap) { first = 1 + i%31; n = 97 + i%31 - first; }
 		if (i < 256) { first = i%32+1; n = 256-first; }
 		if (n > 255) n = 255;
 		const int roots = rng()%(1+std::min(first,255-n));
@@ -134,6 +153,7 @@ static bool verify()
 			if (mixed == 1) distance = j == n-1 ? n : j%4+1;
 			if (mixed == 2) distance = j%32 < 16 ? j%4+1 : j%16+1;
 			if (mixed >= 3) distance = j+1;
+			if (gap) distance = first+j >= 64 ? first+j-31 : j+1;
 			model.parentList[j] = std::min(first+j,distance);
 			for (int k = 0; k < 3; ++k)
 				model.trans[3*j+k] = int(rng()) * 0x1p-25f;
@@ -154,6 +174,17 @@ static bool verify()
 		{
 			const int b = first + (i/4)%8;
 			control[b/32] |= 0x80000000u >> (b%32);
+		}
+		if (gap)
+		{
+			for (int j=0; j<4; ++j)
+				control[j] = world[j] = model.noScalePartBits[j] = 0;
+			control[0] = 1;
+			input.calc[0] = i&1;
+			input.calc[1] = 0;
+			input.calc[2] = i&2 ? 0xff000000 : 0;
+			// Live bits after this model must not start a batch or be cleared.
+			input.calc[3] = ~0u >> ((first+n)&31);
 		}
 		input.calc[first/32] &= 0xffffffffu >> (first%32);
 		for (auto &bone : input.bones)
@@ -183,7 +214,11 @@ static bool verify()
 		Original(&model,&skel,first,ref.calc,control,world);
 		for (int path = 0; path <= (int)wide; ++path)
 		{
+#ifdef IW6_REQUIRE_AVX2
+			if (!path) continue;
+#else
 			iw6Avx2State = path ? 1 : -1;
+#endif
 			got = input;
 			skel.mat = got.bones;
 			CalcSkelNonRootBones(&model,&skel,first,got.calc,control,world);
@@ -196,7 +231,7 @@ static bool verify()
 			}
 		}
 	}
-	std::printf("12000 skeletons passed (baseline%s)\n", wide ? " and AVX2" : "");
+	std::printf("12512 skeletons passed (%s)\n", testedPaths(wide));
 	return true;
 }
 void RootOriginal(const XModel *, DSkel *, int, int *const);
@@ -242,7 +277,11 @@ static bool verifyRoots()
 		RootOriginal(&model, &skel, start, ref.calc);
 		for (int path = 0; path <= (int)wide; ++path)
 		{
+#ifdef IW6_REQUIRE_AVX2
+			if (!path) continue;
+#else
 			iw6Avx2State = path ? 1 : -1;
+#endif
 			Pose got = input;
 			skel.mat = got.bones;
 			CalcSkelRootBonesNoParentOrDuplicate(&model, &skel, start, got.calc);
@@ -253,7 +292,7 @@ static bool verifyRoots()
 			}
 		}
 	}
-	std::printf("12000 root walks passed (baseline%s)\n", wide ? " and AVX2" : "");
+	std::printf("12000 root walks passed (%s)\n", testedPaths(wide));
 	return true;
 }
 
@@ -294,13 +333,16 @@ static void benchmarkRoots()
 
 int main()
 {
+#ifdef IW6_REQUIRE_AVX2
+	if (!IW6_ProbeAVX2()) return 77;
+#endif
 	if (!verifyRoots()) return 1;
 	if (!verifyWidths() || !verify()) return 1;
 #ifndef IW6_VERIFY_ONLY
 	benchmarkRoots();
 	int layout = 0;
 	std::puts("layout   bones   faithful ns   enhanced ns  speedup");
-	for (const char *label : {"siblings","tree","chain","fours","sparse","control","eights","mixed","fourctrl","outlier","gap5"})
+	for (const char *label : {"siblings","tree","chain","fours","sparse","control","eights","mixed","fourctrl","outlier","gap5","empty","one","pastend"})
 	{
 		for (int n : {8,32,128})
 		{
