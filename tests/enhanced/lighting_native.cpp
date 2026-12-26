@@ -299,6 +299,22 @@ static bool guardedScans(bool avx2)
 
 using Write = void(*)(const GfxModelLightingUpdate *, unsigned, unsigned char *, unsigned, int &, int &);
 
+#ifndef IW6_VERIFY_ONLY
+// Retain the pre-P0145 scalar loop for the timing comparison. On short lists
+// timing the current tail against the dispatcher would time the same loop twice.
+__attribute__((noinline))
+static void previousTail(const GfxModelLightingUpdate *u, unsigned count, unsigned char *buffer,
+                         unsigned pitch, int &start, int &end)
+{
+	int lo = start, hi = end;
+	for (unsigned i = 0; i < count; ++i)
+		if (u[i].kind)
+			R_WriteActiveLight(u + i, buffer, pitch, lo, hi);
+	start = lo;
+	end = hi;
+}
+#endif
+
 int main()
 {
 	if (!failedUpdates()) return 4;
@@ -363,11 +379,9 @@ int main()
 	puts("8160 lane checks and 8000 update scans matched");
 	if (!fullUpdates(rng)) return 2;
 	puts("600 full update comparisons matched");
-#ifdef IW6_VERIFY_ONLY
-	return 0;
-#endif
+#ifndef IW6_VERIFY_ONLY
 	checking = false;
-	for (unsigned n : {256,3072,4096,6144,7168})
+	for (unsigned n : {8,11,32,67,128,255,256,512,1027,2048,3071,3072,4096,6144,7168})
 	for (unsigned percent : {0,10,25,50,75,90,100})
 	{
 		std::vector<GfxModelLightingUpdate> records(n * 16);
@@ -377,7 +391,7 @@ int main()
 			r.kind = rng()%100 < percent;
 		}
 		double times[2][9];
-		Write funcs[] = {R_WriteLightTail, R_WriteLights};
+		Write funcs[] = {previousTail, R_WriteLights};
 		for (unsigned trial = 0; trial < 18; ++trial)
 		{
 			unsigned which = (trial ^ (trial >> 1)) & 1;
@@ -395,4 +409,5 @@ int main()
 		printf("%4u %3u%% %.0f ns / %.0f ns, %.2fx\n",n,percent,times[0][4],times[1][4],times[0][4]/times[1][4]);
 	}
 	printf("sum %u\n",sum);
+#endif
 }

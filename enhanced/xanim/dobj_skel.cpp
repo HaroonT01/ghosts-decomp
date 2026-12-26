@@ -255,26 +255,32 @@ __attribute__((noinline)) static void SkelWalk(const XModel *model, DSkel *skel,
 		// Keep only starts of consecutive ordinary active bones.
 		ready &= ready << 1;
 		ready &= ready << 2;
-		if constexpr (width == 8) ready &= ready << 4;
+		// P0143. An eight-wide walk can still use independent groups of four.
+		const unsigned wide = width == 8 ? ready & (ready << 4) : 0;
 		while (ready)
 		{
 			const unsigned i = HighBitIndex(ready);
+			const unsigned bit = 0x80000000u >> i;
 			const int index = 32*w+i;
 			const int local = index-first;
 			const unsigned char *offsets = model->parentList + local;
-			// Lane j's parent distance must exceed j. When the last
-			// child fails, every start through its parent fails too.
-			if (offsets[width-1] < width)
+			// A failing fourth child also disqualifies every start through its parent.
+			if (offsets[3] < 4)
 			{
-				ready &= 0x7fffffffu >> (i+width-1-offsets[width-1]);
+				ready &= 0x7fffffffu >> (i+3-offsets[3]);
 				continue;
 			}
-			ready &= ~(0x80000000u >> i);
-			const __m128i required = _mm_set_epi32(0,0,width == 8 ? 0x08070605 : 0,0x04030201);
-			const __m128i distances = width == 8 ? _mm_loadl_epi64((const __m128i *)offsets)
-			                                     : _mm_loadu_si32(offsets);
+			ready &= ~bit;
+			// Only read eight offsets if all eight bones are active and in range.
+			// If just the second half depends on this group, consume four first.
+			const bool full = (wide & bit) != 0;
+			const __m128i required = _mm_set_epi32(0,0,0x08070605,0x04030201);
+			const __m128i distances = full ? _mm_loadl_epi64((const __m128i *)offsets)
+			                               : _mm_loadu_si32(offsets);
 			const __m128i delta = _mm_subs_epu8(required,distances);
-			if (_mm_cvtsi128_si64(delta)) continue;
+			if (_mm_cvtsi128_si32(delta)) continue;
+			// The short load zeros the high half, so its deficit is nonzero.
+			const bool eight = width == 8 && !_mm_cvtsi128_si64(delta);
 
 			pending[w] = calc[w] & ~(0xffffffffu >> i);
 			if (any || pending[w])
@@ -284,9 +290,10 @@ __attribute__((noinline)) static void SkelWalk(const XModel *model, DSkel *skel,
 				calc[w] &= 0xffffffffu >> i;
 				any = false;
 			}
-			if (SkelBatch<width>(skel->mat+index,offsets,model->trans+local*3,model->scale))
+			if (eight ? SkelBatch<8>(skel->mat+index,offsets,model->trans+local*3,model->scale)
+			          : SkelBatch<4>(skel->mat+index,offsets,model->trans+local*3,model->scale))
 			{
-				const unsigned mask = (0xffffffffu << (32-width)) >> i;
+				const unsigned mask = (eight ? 0xff000000u : 0xf0000000u) >> i;
 				calc[w] &= ~mask;
 				ready &= ~mask;
 			}

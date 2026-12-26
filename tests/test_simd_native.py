@@ -31,8 +31,21 @@ class NativeSIMD(unittest.TestCase):
     def test_skinning_guard_pages(self):
         self.check_program([sys.executable, "tests/enhanced/skin_native.py", "--guard"])
 
+    @unittest.skipUnless(CXX == "g++", "requires GCC -mabi=ms")
+    def test_skinning_guard_pages_ms_abi(self):
+        self.check_program([sys.executable, "tests/enhanced/skin_native.py", "--guard", "--ms-abi"])
+
+    def test_skinning_commands(self):
+        # A four-byte marker can leave a misaligned header. Plain x86 loads
+        # can hide this even when the C++ access itself is invalid.
+        flags = ["-fsanitize=alignment", "-fno-sanitize-recover=alignment"] if CXX == "g++" else []
+        self.check_program([sys.executable, "tests/enhanced/skin_native.py", "--commands", *flags])
+
     def test_skeleton(self):
         self.check_program([sys.executable, "tests/enhanced/skel_native.py", "-DIW6_VERIFY_ONLY"])
+
+    def test_skeleton_guard_pages(self):
+        self.check_program([sys.executable, "tests/enhanced/skel_native.py", "--guard"])
 
     def test_lighting(self):
         self.check_program([sys.executable, "tests/enhanced/lighting_native.py", "-DIW6_VERIFY_ONLY"])

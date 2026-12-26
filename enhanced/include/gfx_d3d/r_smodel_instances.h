@@ -85,7 +85,8 @@ static inline unsigned int R_FillStaticInstances(const GfxStaticModelDrawInst *m
 	// The AVX2 shuffle assumes the ordinary XYZ mask. Keep the general SSE
 	// helper for short runs, older CPUs and alternative masks.
 	const __m128i xyz = _mm_set_epi32(0, -1, -1, -1);
-	if (count >= (N == 1 ? 16u : 8u)
+	// P0146. Unlit and ambient draws can use AVX2 from the first four.
+	if (count >= (N == 1 ? 16u : 4u)
 	    && (N != 1 || probe == SMODEL_ANY_PROBE || models[list[1]].reflectionProbeIndex == probe)
 	    && IW6_HasAVX2()
 	    && _mm_movemask_epi8(_mm_cmpeq_epi32(_mm_castps_si128(g_keepXYZ), xyz)) == 0xffff)

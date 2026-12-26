@@ -88,8 +88,8 @@ nonzero activity byte at every mask position and checks both renderers around th
 Performance depends on list reuse, distribution and writer cost. The real writer is still external.
 
 P0126 speeds up the preparation of **already visible static instances** in both renderers. Unlit and ambient
-draws use AVX2 for at least eight instances, with SSE for shorter runs, other processors and nonstandard XYZ
-masks. The two 256-bit stores write the same four columns in order. Lit draws keep the individual lighting
+draws use AVX2 from four instances since P0146. Shorter runs, nonstandard XYZ masks and unsupported CPUs
+keep SSE. The two 256-bit stores write the same four columns in order. Lit draws keep the individual lighting
 calls and reflection-probe boundaries. Each draw fits in the mapped buffers (128 matrices and 128 lighting rows).
 
 Build and run `tests/enhanced/smodel_native.cpp` with the command in its header. The mock Direct3D device checks
@@ -222,6 +222,38 @@ rows. For random 25%, 50% and 75% activity, rotating 2, 4 or 16 lists of 3,072 t
 gave median speedups over P0131 of 1.076× with GCC and 1.051× with Clang. Predictable patterns
 were close to parity. Rotating 64 lists to stress the cache cost 2–3% overall. These are CPU tests
 with mock writers and devices. They do not measure visibility determination, GPU work or game FPS.
+
+P0143 lets the eight-wide non-root walk take four valid children when the next four are unavailable
+or dependent. It reads only four parent distances unless all eight bones are active in the word.
+`python3 tests/enhanced/skel_native.py` now checks 12,000 non-root and 12,000 root walks. Add
+`--guard` for 1,584,000 comparisons against the faithful object with four to seven bones remaining.
+The guard test varies every tail mask, start alignment, dependency position and control type.
+
+Against P0139 on an EPYC 9V74, the 128-bone mixed layout ran 1.67× faster with Clang 19 and 1.70×
+with GCC 14. Masking every fifth sibling gave 1.84× and 1.76× respectively. Alternating masks and
+chains stayed within 2% in those 128-bone runs. These are medians of 51 interleaved samples with pose
+restoration. The mixed layout alternates groups of four and sixteen. Empty masks still cost more
+than the faithful sequential walk.
+
+P0144 fixes unaligned header reads after four-byte skip markers. Only the offset is read for a marker.
+The Windows x64 object inlines both copies. `python3 tests/enhanced/skin_native.py --commands`
+runs 256 surface streams through the CPU and GPU submission functions on SSE and, where available,
+AVX2. It compares active bones with the single-bone SSE calculation, checks untouched upload slots,
+and exercises range reuse, rigid children, device loss, three hair modes and three failure points.
+The native suite enables GCC alignment checks and also runs skinning guard pages with the Microsoft ABI.
+
+P0145 unrolls the scalar lighting loop in blocks of eight. Lowering the AVX2 cutoff hurt short lists.
+`python3 tests/enhanced/lighting_native.py` retains the prior loop for timing. In a separate Linux
+Microsoft ABI comparison with a mock 16-byte writer, 8–3,071 records across seven patterns gave
+geometric mean speedups of 1.13× for a repeated list and 1.10× for 16 rotating lists on Clang 19.
+GCC 14 gave 1.05× and 1.03×. Some dense or alternating GCC lists slowed by 5–8%. The mask and
+prefetch cutoffs are unchanged.
+
+P0146 lowers the unlit and ambient threshold to four instances. Lit draws still require at least
+sixteen. The native suite checks 21,504 streams and 20 failed-map retries per renderer. With the
+Microsoft ABI, median speedups for four to seven instances across three index patterns ranged from
+1.19× to 1.33× unlit and 1.07× to 1.30× ambient across GCC 14, Clang 19 and two output alignments.
+These timings cover filling buffers for already-visible instances. They exclude culling and GPU time.
 
 The item-list experiment in `tests/enhanced/item_filter_native.py` compares predicted pickup candidates
 on fixed and rotating snapshots. The results varied by item density, so it stays outside the game build.

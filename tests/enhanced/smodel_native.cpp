@@ -1,4 +1,4 @@
-// P0126, P0129, P0132 / B0088. From the repo root on x86-64 Linux:
+// P0126, P0129, P0132, P0141, P0146. From the repo root on x86-64 Linux:
 // g++ -std=c++17 -O2 -ffp-contract=off -frounding-math -fno-strict-aliasing -Ienhanced/include -Iinclude tests/enhanced/smodel_native.cpp -o /tmp/smodel && /tmp/smodel
 // Also build with -DIW6_VULKAN -ffunction-sections -fdata-sections -Wl,--gc-sections to test the Vulkan draw calls.
 #include <algorithm>
@@ -297,7 +297,7 @@ int main()
 		for (auto &id : ids) id = rand() % 4096;
 		ids[0] = ids[1] = 4095;
 		// Exercise all four unlit tails immediately above the AVX2 threshold and near the map limit.
-		for (unsigned n : {0, 1, 7, 8, 9, 10, 11, 15, 16, 17, 125, 126, 127, 128, 129, 256, 513})
+		for (unsigned n : {0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15, 16, 17, 125, 126, 127, 128, 129, 256, 513})
 		for (unsigned variant : {1, 2, 3, 4})
 		{
 			GfxStaticModelDrawStream stream = {};
@@ -317,14 +317,14 @@ int main()
 		}
 	}
 	_mm_setcsr(saved);
-	printf("17408 streams and 20 map failures with retries passed, AVX2=%d\n", IW6_HasAVX2());
+	printf("21504 streams and 20 map failures with retries passed, AVX2=%d\n", IW6_HasAVX2());
 #ifdef IW6_VERIFY_ONLY
 	return 0;
 #endif
 	checking = false;
 	for (auto &m : models) m.reflectionProbeIndex = 2;
 	for (unsigned locality : {0, 1, 2})
-	for (unsigned n : {8, 11, 16, 64, 128})
+	for (unsigned n : {3, 4, 5, 6, 7, 8, 11, 16, 64, 128})
 	{
 		benchmark<1>(n, locality);
 		benchmark<2>(n, locality);

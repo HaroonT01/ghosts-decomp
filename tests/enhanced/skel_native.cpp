@@ -50,6 +50,7 @@ static void prepare(int n, int layout)
 		case 8: offsets[i] = i%4+1; break;
 		case 6: offsets[i] = i%8+1; break;
 		case 7: offsets[i] = i%32 < 16 ? i%4+1 : i%16+1; break;
+		case 9: offsets[i] = i == n-1 ? n : i%4+1; break;
 		default: offsets[i] = i+1;
 		}
 	}
@@ -60,6 +61,9 @@ static void prepare(int n, int layout)
 		input.calc[i] = layout == 4 ? 0x55555555 : -1;
 	}
 	input.calc[0] &= 0x7fffffff;
+	if (layout == 10)
+		for (int i = 5; i <= n; i += 5)
+			input.calc[i/32] &= ~(0x80000000u >> (i%32));
 }
 
 __attribute__((noinline)) static double measure(decltype(Original) *fn)
@@ -105,10 +109,13 @@ static bool verify()
 	std::mt19937 rng(5561);
 	const bool wide = IW6_HasAVX2();
 	if (wide != !!__builtin_cpu_supports("avx2")) return false;
-	for (int i = 0; i < 8000; ++i)
+	for (int i = 0; i < 12000; ++i)
 	{
 		first = rng()%248;
 		int n = rng() % (257-first);
+		// Add 1,000 of each mixed layout after the original 8,000 cases.
+		const int mixed = i < 8000 ? 0 : 1 + i%4;
+		if (mixed) { first = 1 + rng()%32; n = 16 + rng()%(241-first); }
 		if (i < 256) { first = i%32+1; n = 256-first; }
 		if (n > 255) n = 255;
 		const int roots = rng()%(1+std::min(first,255-n));
@@ -123,6 +130,10 @@ static bool verify()
 		{
 			int distance = i%4 == 0 ? j+1 : i%4 == 1 ? j/2+1 : i%4 == 2 ? rng()%(j+2) : 1;
 			if (i%8 == 7) distance = j%4+1;
+			// Force an eight-wide dispatch with dependent second halves.
+			if (mixed == 1) distance = j == n-1 ? n : j%4+1;
+			if (mixed == 2) distance = j%32 < 16 ? j%4+1 : j%16+1;
+			if (mixed >= 3) distance = j+1;
 			model.parentList[j] = std::min(first+j,distance);
 			for (int k = 0; k < 3; ++k)
 				model.trans[3*j+k] = int(rng()) * 0x1p-25f;
@@ -133,6 +144,16 @@ static bool verify()
 			control[j] = i%5 ? 0 : rng() & rng();
 			world[j] = i%11 ? 0 : rng() & rng();
 			model.noScalePartBits[j] = i%13 ? 0 : rng();
+		}
+		// Leave runs of four, including final groups at the allocation boundary.
+		if (mixed == 3)
+			for (int j = first+n-5; j >= first; j -= 5)
+				input.calc[j/32] &= ~(0x80000000u >> (j%32));
+		// Interrupt eligible groups with a single control at each lane.
+		if (mixed == 4)
+		{
+			const int b = first + (i/4)%8;
+			control[b/32] |= 0x80000000u >> (b%32);
 		}
 		input.calc[first/32] &= 0xffffffffu >> (first%32);
 		for (auto &bone : input.bones)
@@ -175,7 +196,7 @@ static bool verify()
 			}
 		}
 	}
-	std::printf("8000 skeletons passed (baseline%s)\n", wide ? " and AVX2" : "");
+	std::printf("12000 skeletons passed (baseline%s)\n", wide ? " and AVX2" : "");
 	return true;
 }
 void RootOriginal(const XModel *, DSkel *, int, int *const);
@@ -279,7 +300,7 @@ int main()
 	benchmarkRoots();
 	int layout = 0;
 	std::puts("layout   bones   faithful ns   enhanced ns  speedup");
-	for (const char *label : {"siblings","tree","chain","fours","sparse","control","eights","mixed","fourctrl"})
+	for (const char *label : {"siblings","tree","chain","fours","sparse","control","eights","mixed","fourctrl","outlier","gap5"})
 	{
 		for (int n : {8,32,128})
 		{

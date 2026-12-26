@@ -41,6 +41,24 @@ void R_MultiplySkelMat(const DObjSkelMat *mat0, const DObjSkelMat *mat1, DObjSke
 
 #include "r_skin_range.h"
 
+// P0144. A skipped surface occupies just four bytes. The next record can
+// be four-byte aligned even though the decoded header contains pointers.
+static __forceinline bool R_ReadSkinSurface(const unsigned char *&pos, GfxModelSkinnedSurface &surface)
+{
+	int offset;
+	__builtin_memcpy(&offset, pos, sizeof offset);
+	if (offset == -3)
+	{
+		pos += sizeof offset;
+		return false;
+	}
+	__builtin_memcpy(&surface, pos, sizeof surface);
+	pos += 0x38;
+	if (offset <= -4)
+		pos += 0x20ull * (unsigned)(-3 - offset);
+	return true;
+}
+
 // Store 1406408A0 (P0097): the original's walk over the surfaces (src/gfx_d3d/r_model_skin.cpp) with R_SkinBone
 void R_SkinXModelCmd(void *data)
 {
@@ -54,24 +72,18 @@ void R_SkinXModelCmd(void *data)
 	int firstBone = -1;
 	for (unsigned int surf = 0; surf < cmd->surfCount; ++surf)
 	{
-		const GfxModelSkinnedSurface *modelSurf = (const GfxModelSkinnedSurface *)surfPos;
-		const int skinnedCachedOffset = modelSurf->base.skinnedCachedOffset;
-		if (skinnedCachedOffset == -3)
-		{
-			surfPos += 4;
+		GfxModelSkinnedSurface modelSurf;
+		if (!R_ReadSkinSurface(surfPos, modelSurf))
 			continue;
-		}
-		if (firstBone != modelSurf->base.modelBoneIndex)
+		const int skinnedCachedOffset = modelSurf.base.skinnedCachedOffset;
+		if (firstBone != modelSurf.base.modelBoneIndex)
 		{
-			firstBone = modelSurf->base.modelBoneIndex;
-			SkinRange<false>(modelSurf->base.modelBasePoseMat, cmd->mat, cmd->surfacePartBits, firstBone,
-			                 modelSurf->base.modelBoneCount, skelMat + firstBone, skelDQ + firstBone, IW6_HasAVX2());
+			firstBone = modelSurf.base.modelBoneIndex;
+			SkinRange<false>(modelSurf.base.modelBasePoseMat, cmd->mat, cmd->surfacePartBits, firstBone,
+			                 modelSurf.base.modelBoneCount, skelMat + firstBone, skelDQ + firstBone, IW6_HasAVX2());
 		}
-		surfPos += 0x38;
-		if (skinnedCachedOffset <= -4)
-			surfPos += 0x20 * (unsigned long long)(unsigned int)(-3 - skinnedCachedOffset);
-		else
-			R_SkinXSurfaceWeightDQB(modelSurf->xsurf->verts0.packedVerts0, modelSurf->xsurf, &skelMat[firstBone], &skelDQ[firstBone],
+		if (skinnedCachedOffset > -4)
+			R_SkinXSurfaceWeightDQB(modelSurf.xsurf->verts0.packedVerts0, modelSurf.xsurf, &skelMat[firstBone], &skelDQ[firstBone],
 			                        (GfxPackedVertex *)&gfxBuf.skinnedCacheLockAddr[skinnedCachedOffset]);
 	}
 }
@@ -86,36 +98,29 @@ bool sub_14063FB50(GfxSkinBuffer *buffer, void *modelSurfs, int, const DObjAnimM
 
 	for (unsigned int surf = 0; surf < surfCount; ++surf)
 	{
-		const GfxModelSkinnedSurface *modelSurf = (const GfxModelSkinnedSurface *)surfPos;
-		const int skinnedCachedOffset = modelSurf->base.skinnedCachedOffset;
-		if (skinnedCachedOffset == -3)
-		{
-			surfPos += 4;
+		GfxModelSkinnedSurface modelSurf;
+		if (!R_ReadSkinSurface(surfPos, modelSurf))
 			continue;
-		}
-		if (firstBone != modelSurf->base.modelBoneIndex || boneCount != modelSurf->base.modelBoneCount)
+		const int skinnedCachedOffset = modelSurf.base.skinnedCachedOffset;
+		if (firstBone != modelSurf.base.modelBoneIndex || boneCount != modelSurf.base.modelBoneCount)
 		{
-			firstBone = modelSurf->base.modelBoneIndex;
-			boneCount = modelSurf->base.modelBoneCount;
+			firstBone = modelSurf.base.modelBoneIndex;
+			boneCount = modelSurf.base.modelBoneCount;
 			skelDQ = (DObjSkelDQ *)sub_1401AC080(buffer, boneCount * (int)sizeof(DObjSkelDQ), 0x10);
 			if (!skelDQ)
 				return false;
 			DObjSkelMat *const hairMats = sub_1401AAE60() ? sub_1401AFA60(gfxEntIndex) : nullptr;
-			SkinRange<true>(modelSurf->base.modelBasePoseMat, mat, surfacePartBits, firstBone, boneCount,
+			SkinRange<true>(modelSurf.base.modelBasePoseMat, mat, surfacePartBits, firstBone, boneCount,
 			                hairMats, skelDQ, IW6_HasAVX2());
 			if (sub_1401AAE60())
 				sub_1401AF310(gfxEntIndex, boneCount);
 		}
-		surfPos += 0x38;
 		if (skinnedCachedOffset <= -4)
-		{
-			surfPos += 0x20 * (unsigned long long)(unsigned int)(-3 - skinnedCachedOffset);
 			continue;
-		}
 		GfxSkinSurface *const surface = (GfxSkinSurface *)sub_1401AC040(FRONTEND_SKIN_BUFFER(frontEndDataOut), sizeof(GfxSkinSurface));
 		if (!surface)
 			return false;
-		surface->xsurf = modelSurf->xsurf;
+		surface->xsurf = modelSurf.xsurf;
 		surface->bones = skelDQ;
 		surface->boneCount = boneCount;
 		surface->skinnedCachedOffset = skinnedCachedOffset;

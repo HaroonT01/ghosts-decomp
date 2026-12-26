@@ -20,7 +20,10 @@ def main():
                  "-Ienhanced/include", "-Iinclude", "-Ienhanced/gfx_d3d", "-I" + tmp]
         extra = list(sys.argv[1:])
         driver = "tests/enhanced/skin_native.cpp"
-        if "--guard" in extra:
+        if "--commands" in extra:
+            extra.remove("--commands")
+            driver = "tests/enhanced/skin_commands.cpp"
+        elif "--guard" in extra:
             extra.remove("--guard")
             driver = "tests/enhanced/skin_guard.cpp"
         if "--ms-abi" in extra:

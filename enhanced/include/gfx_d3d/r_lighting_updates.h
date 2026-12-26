@@ -28,6 +28,19 @@ static void R_WriteLightTail(const GfxModelLightingUpdate *u, unsigned count, un
                                     unsigned pitch, int &start, int &end)
 {
 	int lo = start, hi = end;
+	// P0145. Give each of eight slots its own branch, including on hosts
+	// using the baseline path. Keep all writer calls in submission order.
+	for (; count >= 8; count -= 8, u += 8)
+	{
+		if (u[0].kind) R_WriteActiveLight(u + 0, buffer, pitch, lo, hi);
+		if (u[1].kind) R_WriteActiveLight(u + 1, buffer, pitch, lo, hi);
+		if (u[2].kind) R_WriteActiveLight(u + 2, buffer, pitch, lo, hi);
+		if (u[3].kind) R_WriteActiveLight(u + 3, buffer, pitch, lo, hi);
+		if (u[4].kind) R_WriteActiveLight(u + 4, buffer, pitch, lo, hi);
+		if (u[5].kind) R_WriteActiveLight(u + 5, buffer, pitch, lo, hi);
+		if (u[6].kind) R_WriteActiveLight(u + 6, buffer, pitch, lo, hi);
+		if (u[7].kind) R_WriteActiveLight(u + 7, buffer, pitch, lo, hi);
+	}
 	for (unsigned i = 0; i < count; ++i)
 		if (u[i].kind)
 			R_WriteActiveLight(u + i, buffer, pitch, lo, hi);
