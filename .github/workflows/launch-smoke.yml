@@ -55,6 +55,7 @@ jobs:
             /src/
             /include/
             /enhanced/
+            /external/
             /records/
             /tools/
             /tests/direct/
